@@ -18,3 +18,9 @@
 
 - [x] Phase B: lesson XP integrity, secure enrollment, role/auth race fixes, tests.
 - [ ] Phases C–E: dashboard N+1 queries, form a11y, chart text alternatives, SEO/robots for private routes.
+
+# Cross-role regression audit
+
+- [ ] Verify signup, login, logout, role loading, and protected-route states.
+- [ ] Exercise Faculty, HOD, and Admin learning, document, assessment, and dashboard journeys.
+- [ ] Fix only reproduced defects; run relevant tests and record role/test limitations.
