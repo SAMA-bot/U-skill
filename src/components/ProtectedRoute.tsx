@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserRole, AppRole } from '@/hooks/useUserRole';
 import { Loader2 } from 'lucide-react';
@@ -56,6 +56,7 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
 
   // Check if user's active role is in allowed roles
   if (allowedRoles && activeRole && !allowedRoles.includes(activeRole)) {
+    const dashboardPath = activeRole === 'admin' ? '/admin' : activeRole === 'hod' ? '/hod' : '/dashboard';
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center space-y-4 p-8">
@@ -68,13 +69,13 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
           </p>
           <div className="flex gap-3 justify-center pt-2">
             {roles.length > 1 && (
-              <a href="/select-role" className="inline-flex items-center px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90">
+              <Link to="/select-role" className="inline-flex items-center px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90">
                 Switch Role
-              </a>
+              </Link>
             )}
-            <a href="/dashboard" className="inline-flex items-center px-4 py-2 rounded-lg bg-secondary text-secondary-foreground text-sm font-medium hover:bg-secondary/80">
+            <Link to={dashboardPath} className="inline-flex items-center px-4 py-2 rounded-lg bg-secondary text-secondary-foreground text-sm font-medium hover:bg-secondary/80">
               Go to Dashboard
-            </a>
+            </Link>
           </div>
         </div>
       </div>

@@ -37,28 +37,46 @@ export const DOCUMENT_TYPES: { value: DocumentType; label: string }[] = [
 export const useFacultyDocuments = (allUsers?: boolean) => {
   const [documents, setDocuments] = useState<FacultyDocument[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const { user } = useAuth();
   const { toast } = useToast();
+  const userIdRef = useRef<string | null>(null);
+  userIdRef.current = user?.id ?? null;
 
   const fetchDocuments = useCallback(async () => {
-    if (!user) return;
+    const userId = user?.id;
+    if (!userId) {
+      setDocuments([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
     try {
       const { data, error } = await supabase
         .from("faculty_documents" as any)
         .select("*")
+        .is("deleted_at", null)
         .order("created_at", { ascending: false });
 
+      if (userIdRef.current !== userId) return;
       if (error) throw error;
       setDocuments((data || []) as unknown as FacultyDocument[]);
     } catch (error: any) {
+      if (userIdRef.current !== userId) return;
       console.error("Error fetching documents:", error);
+      setError("We couldn't load your documents. Try again.");
     } finally {
-      setLoading(false);
+      if (userIdRef.current === userId) setLoading(false);
     }
-  }, [user]);
+  }, [user?.id]);
 
   useEffect(() => {
-    fetchDocuments();
+    setDocuments([]);
+    setError(null);
+    void fetchDocuments();
   }, [fetchDocuments]);
 
   // Realtime subscription for document updates (e.g., admin approvals)
@@ -119,6 +137,7 @@ export const useFacultyDocuments = (allUsers?: boolean) => {
       if (error) throw error;
 
       setDocuments((prev) => [data as unknown as FacultyDocument, ...prev]);
+      setError(null);
       toast({
         title: "Document uploaded",
         description: "Your document has been submitted for verification.",
@@ -258,6 +277,7 @@ export const useFacultyDocuments = (allUsers?: boolean) => {
   return {
     documents,
     loading,
+    error,
     uploadDocument,
     deleteDocument,
     reviewDocument,

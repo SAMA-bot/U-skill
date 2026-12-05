@@ -24,3 +24,4 @@
 - [ ] Verify signup, login, logout, role loading, and protected-route states.
 - [ ] Exercise Faculty, HOD, and Admin learning, document, assessment, and dashboard journeys.
 - [ ] Fix only reproduced defects; run relevant tests and record role/test limitations.
+- [ ] HOD/Admin signed-in browser coverage is blocked: no test role accounts were made available.

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { ClipboardCheck, Star, Loader2, Save, CheckCircle } from "lucide-react";
+import { ClipboardCheck, Star, Loader2, Save, CheckCircle, AlertCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -64,6 +64,7 @@ const SelfAssessmentForm = () => {
   const { selectedYear } = useAcademicYear();
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [existingId, setExistingId] = useState<string | null>(null);
   const [form, setForm] = useState<SelfAssessment>({
@@ -81,15 +82,21 @@ const SelfAssessmentForm = () => {
   }, [user, selectedYear]);
 
   const fetchExisting = async () => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      setLoadError("Sign in to view your self-assessment.");
+      return;
+    }
     setLoading(true);
+    setLoadError(null);
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("self_assessments")
         .select("*")
         .eq("user_id", user.id)
         .eq("academic_year", selectedYear)
         .maybeSingle();
+      if (error) throw error;
 
       if (data) {
         setExistingId(data.id);
@@ -116,6 +123,7 @@ const SelfAssessmentForm = () => {
       }
     } catch (err) {
       console.error("Error fetching self-assessment:", err);
+      setLoadError("We couldn't load your self-assessment. Try again.");
     } finally {
       setLoading(false);
     }
@@ -163,7 +171,7 @@ const SelfAssessmentForm = () => {
         title: existingId ? "Assessment updated" : "Assessment submitted",
         description: `Your self-assessment for ${selectedYear} has been saved.`,
       });
-      fetchExisting();
+      await fetchExisting();
     } catch (err: any) {
       console.error("Error saving self-assessment:", err);
       toast({
@@ -181,6 +189,18 @@ const SelfAssessmentForm = () => {
       <div className="flex items-center justify-center py-12">
         <Loader2 className="h-6 w-6 animate-spin text-primary-ink" />
       </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <Card role="alert">
+        <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+          <AlertCircle className="h-6 w-6 text-destructive" />
+          <p className="text-sm text-muted-foreground">{loadError}</p>
+          <Button variant="outline" onClick={() => void fetchExisting()}>Try again</Button>
+        </CardContent>
+      </Card>
     );
   }
 

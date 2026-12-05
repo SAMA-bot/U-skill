@@ -11,6 +11,7 @@ import {
   Clock,
   AlertCircle,
   FileIcon,
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,6 +57,8 @@ import {
   DocumentStatus,
 } from "@/hooks/useFacultyDocuments";
 import SmartEmptyState from "@/components/dashboard/SmartEmptyState";
+import { useToast } from "@/hooks/use-toast";
+import { openPrivateStorageObject } from "@/lib/storageUtils";
 
 const statusConfig: Record<
   DocumentStatus,
@@ -82,11 +85,13 @@ const statusConfig: Record<
 };
 
 export default function DocumentUpload() {
-  const { documents, loading, uploadDocument, deleteDocument } =
+  const { documents, loading, error: documentsError, refetch, uploadDocument, deleteDocument } =
     useFacultyDocuments();
+  const { toast } = useToast();
   const [isOpen, setIsOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [openingDocumentId, setOpeningDocumentId] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [documentType, setDocumentType] = useState<DocumentType>("certificate");
@@ -139,6 +144,19 @@ export default function DocumentUpload() {
       day: "numeric",
       year: "numeric",
     });
+
+  const handleOpenDocument = async (doc: (typeof documents)[number]) => {
+    setOpeningDocumentId(doc.id);
+    const result = await openPrivateStorageObject("faculty-documents", doc.document_url);
+    setOpeningDocumentId(null);
+    if (!result.opened) {
+      toast({
+        title: "Couldn't open document",
+        description: result.message ?? "Try again in a moment.",
+        variant: "destructive",
+      });
+    }
+  };
 
   const stats = {
     total: documents.length,
@@ -284,10 +302,17 @@ export default function DocumentUpload() {
         </Dialog>
       </div>
 
+      {documentsError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 p-3" role="alert">
+          <p className="text-sm text-foreground">{documentsError}</p>
+          <Button size="sm" variant="outline" onClick={() => void refetch()}>Try again</Button>
+        </div>
+      )}
+
       {/* Documents List */}
       <div className="space-y-3">
         <AnimatePresence mode="popLayout">
-          {documents.length === 0 ? (
+          {documents.length === 0 && !documentsError ? (
             <div className="bg-card border border-border rounded-lg">
               <SmartEmptyState
                 icon={Upload}
@@ -356,6 +381,16 @@ export default function DocumentUpload() {
                         )}
                       </div>
                     </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={`View ${doc.title}`}
+                      disabled={openingDocumentId === doc.id}
+                      onClick={() => void handleOpenDocument(doc)}
+                    >
+                      {openingDocumentId === doc.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}
+                      <span className="ml-1.5">View</span>
+                    </Button>
                     <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <Button

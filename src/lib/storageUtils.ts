@@ -1,5 +1,41 @@
 import { supabase } from "@/integrations/supabase/client";
 
+export interface OpenPrivateStorageResult {
+  opened: boolean;
+  message?: string;
+}
+
+/** Opens a private object with a short-lived URL without exposing its raw path. */
+export const openPrivateStorageObject = async (
+  bucket: string,
+  filePath: string,
+  expiresIn = 300,
+): Promise<OpenPrivateStorageResult> => {
+  const previewWindow = window.open("about:blank", "_blank");
+  if (!previewWindow) {
+    return { opened: false, message: "Allow pop-ups to open this private file." };
+  }
+
+  try {
+    const { data, error } = await supabase.storage
+      .from(bucket)
+      .createSignedUrl(filePath, expiresIn);
+
+    if (error) throw error;
+    if (!data?.signedUrl) throw new Error("A secure file link could not be created.");
+
+    previewWindow.opener = null;
+    previewWindow.location.replace(data.signedUrl);
+    return { opened: true };
+  } catch (error) {
+    previewWindow.close();
+    return {
+      opened: false,
+      message: error instanceof Error ? error.message : "The private file could not be opened.",
+    };
+  }
+};
+
 /**
  * Gets a signed URL for a private storage object.
  * Returns null if the URL is already public or if there's an error.

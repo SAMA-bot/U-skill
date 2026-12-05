@@ -23,6 +23,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
+import { openPrivateStorageObject } from "@/lib/storageUtils";
 
 interface DocWithFaculty {
   id: string;
@@ -45,10 +46,12 @@ interface HodDocumentApprovalsProps {
 const HodDocumentApprovals = ({ department }: HodDocumentApprovalsProps) => {
   const [documents, setDocuments] = useState<DocWithFaculty[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("pending");
   const [selectedDoc, setSelectedDoc] = useState<DocWithFaculty | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [processing, setProcessing] = useState(false);
+  const [openingDocument, setOpeningDocument] = useState(false);
   const { user } = useAuth();
   const { toast } = useToast();
 
@@ -57,15 +60,16 @@ const HodDocumentApprovals = ({ department }: HodDocumentApprovalsProps) => {
 
   const fetchDocuments = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
-      const { data: faculty } = await supabase
+      const { data: faculty, error: facultyError } = await supabase
         .from("profiles")
         .select("user_id, full_name, avatar_url")
         .eq("department", department);
+      if (facultyError) throw facultyError;
 
       if (!faculty || faculty.length === 0) {
         setDocuments([]);
-        setLoading(false);
         return;
       }
 
@@ -78,13 +82,15 @@ const HodDocumentApprovals = ({ department }: HodDocumentApprovalsProps) => {
         .from("faculty_documents")
         .select("*")
         .in("user_id", facultyIds)
+        .is("deleted_at", null)
         .order("created_at", { ascending: false });
 
       if (statusFilter !== "all") {
         query = query.eq("status", statusFilter);
       }
 
-      const { data: docs } = await query;
+      const { data: docs, error: documentsError } = await query;
+      if (documentsError) throw documentsError;
 
       setDocuments(
         (docs || []).map((d) => ({
@@ -95,6 +101,7 @@ const HodDocumentApprovals = ({ department }: HodDocumentApprovalsProps) => {
       );
     } catch (err) {
       console.error("Error fetching documents:", err);
+      setLoadError("We couldn't load department documents. Try again.");
     } finally {
       setLoading(false);
     }
@@ -103,6 +110,15 @@ const HodDocumentApprovals = ({ department }: HodDocumentApprovalsProps) => {
   useEffect(() => {
     fetchDocuments();
   }, [fetchDocuments]);
+
+  const handleOpenDocument = async (doc: DocWithFaculty) => {
+    setOpeningDocument(true);
+    const result = await openPrivateStorageObject("faculty-documents", doc.document_url);
+    setOpeningDocument(false);
+    if (!result.opened) {
+      toast({ title: "Couldn't open document", description: result.message, variant: "destructive" });
+    }
+  };
 
   const handleReview = async (docId: string, newStatus: "verified" | "rejected") => {
     if (newStatus === "rejected" && !rejectReason.trim()) {
@@ -196,7 +212,12 @@ const HodDocumentApprovals = ({ department }: HodDocumentApprovalsProps) => {
       {/* Documents Table */}
       <Card>
         <CardContent className="p-0">
-          {documents.length === 0 ? (
+          {loadError ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-12" role="alert">
+              <p className="text-sm text-destructive">{loadError}</p>
+              <Button variant="outline" onClick={() => void fetchDocuments()}>Try again</Button>
+            </div>
+          ) : documents.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-3">
               <FileText className="h-12 w-12 opacity-40" />
               <p className="text-sm font-medium">No {statusFilter !== "all" ? statusFilter : ""} documents found</p>
@@ -320,11 +341,14 @@ const HodDocumentApprovals = ({ department }: HodDocumentApprovalsProps) => {
                 </div>
               </div>
 
-              <Button variant="outline" className="w-full gap-2" asChild>
-                <a href={selectedDoc.document_url} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink className="h-4 w-4" />
-                  View Document
-                </a>
+              <Button
+                variant="outline"
+                className="w-full gap-2"
+                onClick={() => void handleOpenDocument(selectedDoc)}
+                disabled={openingDocument}
+              >
+                {openingDocument ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}
+                View Document
               </Button>
 
               {selectedDoc.status === "pending" && (

@@ -119,7 +119,15 @@ const LearningPathDetailPage = () => {
 
   const openLesson = async (lesson: Lesson, state: NodeState) => {
     if (state === "locked") return;
-    await startLesson(lesson.id);
+    const started = await startLesson(lesson.id);
+    if (!started) {
+      toast({
+        title: "Couldn't save your progress",
+        description: "This lesson couldn't be opened just yet. Check your connection and try again.",
+        variant: "destructive",
+      });
+      return;
+    }
     refetchPathProgress();
     setViewingLesson(lesson);
   };

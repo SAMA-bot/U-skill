@@ -57,45 +57,67 @@ const LessonViewerDialog = ({ lesson, isCompleted, onClose, onComplete }: Props)
   const [content, setContent] = useState<LessonContentItem[]>([]);
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [loadingMedia, setLoadingMedia] = useState(false);
+  const [contentError, setContentError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [viewedContentIds, setViewedContentIds] = useState<Set<string>>(new Set());
   const [autoCompleting, setAutoCompleting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    if (!lesson) { setContent([]); setSignedUrls({}); setViewedContentIds(new Set()); return; }
+    if (!lesson) {
+      setContent([]);
+      setSignedUrls({});
+      setViewedContentIds(new Set());
+      setContentError(false);
+      setLoadingMedia(false);
+      return;
+    }
 
     const load = async () => {
       setLoadingMedia(true);
-      const { data } = await supabase
-        .from("lesson_content").select("*")
-        .eq("lesson_id", lesson.id).order("sort_order", { ascending: true });
-      const items = (data || []) as LessonContentItem[];
-      const autoViewed = new Set<string>();
-      const urls: Record<string, string> = {};
-      for (const item of items) {
-        if (item.content_type === "text") autoViewed.add(item.id);
-        if (item.content_type === "platform_video" && item.video_url) {
-          const yt = getYouTubeEmbedUrl(item.video_url);
-          if (yt) urls[item.id] = yt;
-          else {
-            const signed = await getVideoSignedUrl(item.video_url);
+      setContentError(false);
+      setContent([]);
+      setSignedUrls({});
+      setViewedContentIds(new Set());
+      try {
+        const { data, error } = await supabase
+          .from("lesson_content").select("*")
+          .eq("lesson_id", lesson.id).order("sort_order", { ascending: true });
+        if (error) throw error;
+
+        const items = (data || []) as LessonContentItem[];
+        const autoViewed = new Set<string>();
+        const urls: Record<string, string> = {};
+        for (const item of items) {
+          if (item.content_type === "text") autoViewed.add(item.id);
+          if (item.content_type === "platform_video" && item.video_url) {
+            const yt = getYouTubeEmbedUrl(item.video_url);
+            if (yt) urls[item.id] = yt;
+            else {
+              const signed = await getVideoSignedUrl(item.video_url);
+              if (signed) urls[item.id] = signed;
+            }
+          }
+          if (item.content_type === "pdf" && item.document_url) {
+            const signed = await getDocumentSignedUrl(item.document_url);
             if (signed) urls[item.id] = signed;
           }
         }
-        if (item.content_type === "pdf" && item.document_url) {
-          const signed = await getDocumentSignedUrl(item.document_url);
-          if (signed) urls[item.id] = signed;
-        }
+
+        if (cancelled) return;
+        setContent(items);
+        setSignedUrls(urls);
+        setViewedContentIds(autoViewed);
+      } catch (error) {
+        console.error("Error loading lesson content:", error);
+        if (!cancelled) setContentError(true);
+      } finally {
+        if (!cancelled) setLoadingMedia(false);
       }
-      if (cancelled) return;
-      setContent(items);
-      setSignedUrls(urls);
-      setViewedContentIds(autoViewed);
-      setLoadingMedia(false);
     };
-    load();
+    void load();
     return () => { cancelled = true; };
-  }, [lesson?.id]);
+  }, [lesson?.id, loadAttempt]);
 
   const markContentViewed = (contentId: string) => {
     setViewedContentIds(prev => new Set(prev).add(contentId));
@@ -129,6 +151,13 @@ const LessonViewerDialog = ({ lesson, isCompleted, onClose, onComplete }: Props)
             <div className="flex items-center justify-center py-20">
               <Loader2 className="h-8 w-8 animate-spin text-primary-ink" />
             </div>
+          ) : contentError ? (
+            <div className="text-center py-12 space-y-3" role="alert">
+              <p className="text-sm text-muted-foreground">We couldn't load this lesson's content.</p>
+              <Button variant="outline" onClick={() => setLoadAttempt(attempt => attempt + 1)}>
+                Try again
+              </Button>
+            </div>
           ) : content.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <BookOpen className="h-12 w-12 mx-auto mb-3 opacity-40" />
@@ -160,8 +189,9 @@ const LessonViewerDialog = ({ lesson, isCompleted, onClose, onComplete }: Props)
                       </div>
                     )
                   ) : (
-                    <div className="aspect-video rounded-lg bg-muted flex items-center justify-center">
+                    <div className="aspect-video rounded-lg bg-muted flex flex-col items-center justify-center gap-2" role="alert">
                       <p className="text-muted-foreground text-sm">Unable to load video</p>
+                      <Button size="sm" variant="outline" onClick={() => setLoadAttempt(attempt => attempt + 1)}>Try again</Button>
                     </div>
                   )
                 )}
@@ -170,8 +200,9 @@ const LessonViewerDialog = ({ lesson, isCompleted, onClose, onComplete }: Props)
                   signedUrls[item.id] ? (
                     <iframe src={signedUrls[item.id]} className="w-full h-[500px] rounded-lg border" title={item.title} onLoad={() => markContentViewed(item.id)} />
                   ) : (
-                    <div className="h-[200px] rounded-lg bg-muted flex items-center justify-center">
+                    <div className="h-[200px] rounded-lg bg-muted flex flex-col items-center justify-center gap-2" role="alert">
                       <p className="text-muted-foreground text-sm">Unable to load document</p>
+                      <Button size="sm" variant="outline" onClick={() => setLoadAttempt(attempt => attempt + 1)}>Try again</Button>
                     </div>
                   )
                 )}
@@ -201,7 +232,7 @@ const LessonViewerDialog = ({ lesson, isCompleted, onClose, onComplete }: Props)
           )}
         </div>
 
-        {lesson && !isCompleted && (
+        {lesson && !isCompleted && !contentError && content.length > 0 && (
           <div className="border-t border-border/40 bg-card/95 backdrop-blur-md px-4 py-3 space-y-2">
             {content.length > 0 && (
               <div className="flex items-center justify-between text-xs">
